@@ -1,0 +1,116 @@
+import threading
+from flask import Flask, request, Response
+import json
+
+# ==============================================================================
+# [APP 1] Delfigo Mock Server (Port 16107)
+# ==============================================================================
+app_delfigo = Flask('delfigo_app')
+
+def set_delfigo_headers(response):
+    response.headers['Access-Control-Allow-Origin'] = 'https://www.hwgeneralins.com'
+    response.headers['Access-Control-Allow-Credentials'] = 'true'
+    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, HEAD, OPTIONS'
+    response.headers['Access-Control-Allow-Headers'] = 'Origin, X-Requested-With, Content-Type, Accept'
+    response.headers['X-XSS-Protection'] = '0'
+    response.headers['Content-Type'] = 'text/html; charset=UTF-8'
+    return response
+
+@app_delfigo.route('/', methods=['POST', 'OPTIONS'])
+def delfigo_root():
+    if request.method == 'OPTIONS':
+        return set_delfigo_headers(Response('', status=200))
+
+    raw_data = request.form.get('data')
+    if not raw_data:
+        return set_delfigo_headers(Response('Error', status=400))
+
+    try:
+        payload = json.loads(raw_data)
+        cmd = payload.get('cmd')
+        response_body = ""
+
+        if cmd == "isAlive":
+            response_body = '{"message":"","res":1}'
+            print(f"\n[Delfigo:16107] cmd='isAlive' -> res:1")
+        elif cmd == "getVersion":
+            response_body = '{"data":"3.7.0.0","message":"","res":0}'
+            print(f"\n[Delfigo:16107] cmd='getVersion' -> res:0 (3.7.0.0)")
+        else:
+            print(f"\n[Delfigo:16107] Unknown cmd: {cmd}")
+            response_body = '{"message":"Unknown Command","res":-1}'
+
+        return set_delfigo_headers(Response(response_body, status=200))
+
+    except Exception as e:
+        print(f"\n[Delfigo:16107] JSON Error: {e}")
+        return set_delfigo_headers(Response('JSON Error', status=500))
+
+
+# ==============================================================================
+# [APP 2] AhnLab V3(ASTX2) Mock Server (Port 55920)
+# ==============================================================================
+app_v3 = Flask('v3_app')
+
+def set_v3_headers(response):
+    response.headers['Server'] = 'ASTX2'
+    response.headers['Connection'] = 'keep-alive'
+    response.headers['Access-Control-Allow-Origin'] = 'https://www.hwgeneralins.com'
+    response.headers['Access-Control-Allow-Credentials'] = 'true'
+    response.headers['Access-Control-Allow-Private-Network'] = 'true'
+    return response
+
+@app_v3.route('/ASTX2/hello', methods=['GET'])
+def v3_hello():
+    callback = request.args.get('callback', 'jQuery_Default')
+    pub_key = "5oPw5onsGrmudyp26rulorlZoP6N5oPw5oPXdreu27eg2rWsNBwED3wYGTexlvuprr632r_92P_Gkv_zores2Bm52P_GGrvT6T6lzPbxGQ_ok8mDrfVBmR0fdZbBidZKSTlEmR_9l6e8DT2PNnZtd8pu6rzvmQ2Wkr_8Ac0el3YCDr_dGB0z6cpgk_LMzd0uk3zvqRhxLe0sGcYcsjYymBSPmnzfkiuszoh6DcYpLxYoliwLm_2Poizp5PmbmvzWAiGdSvuYzc_oNPnToBLPdPYYlRWvmTe_XTN2i3bXlju_d8mnDnzRq7POdiW_DsJKS_lx6vKtSrzWojG6l__DSrhHzrNDr8ur2dZWL7GHd66yD_G6kdNudRNtmTm2rKYDN6ppq60Bmswjmczr2ezWq3lPNep5D3WsAow3rBz5D76kLQer27IPNfu0DT69GjzcDTeXoBuWSrnuNemediJWs7WelPPMNdev2x00mczGAibErPzMG76Edep66jmxz_ul6B_E6dGumPIToTGEAf7Elf_ImdNlofLtNrNXieenr7rXle_uGv_G2r-X5oPw5on_d72Zr_6sdve8-vw_ioPw5oPwsZ**"
+    
+    data = {"result": "ACK", "client_public_key": pub_key, "stsvr": "3"}
+    body = f"{callback}({json.dumps(data)})"
+    
+    print(f"\n[V3:55920] /ASTX2/hello Called")
+    return set_v3_headers(Response(body, status=200, mimetype='application/javascript'))
+
+@app_v3.route('/ASTX2/e2e_init', methods=['GET'])
+def v3_init():
+    callback = request.args.get('callback', 'jQuery_default')
+    body = f'{callback}({{"result":"ACK","seq":""}})'
+    print(f"\n[V3:55920] /ASTX2/e2e_init Called")
+    return set_v3_headers(Response(body, status=200, mimetype='application/javascript'))
+
+@app_v3.route('/ASTX2/e2e_start', methods=['GET'])
+def v3_start():
+    callback = request.args.get('callback', 'jQuery_default')
+    body = f'{callback}({{"call_settext":"0","call_gettext":"0","vm_env":"0","ak_drv":"1","result":"ACK","seq":"","stsvr":"3"}})'
+    print(f"\n[V3:55920] /ASTX2/e2e_start Called")
+    return set_v3_headers(Response(body, status=200, mimetype='application/javascript'))
+
+
+# ==============================================================================
+# [MAIN] 멀티 스레딩 실행 로직
+# ==============================================================================
+def run_delfigo():
+    # Delfigo 실행 (Port 16107)
+    app_delfigo.run(host='127.0.0.1', port=16107, ssl_context='adhoc', use_reloader=False)
+
+def run_v3():
+    # V3 실행 (Port 55920)
+    app_v3.run(host='127.0.0.1', port=55920, ssl_context='adhoc', use_reloader=False)
+
+if __name__ == '__main__':
+    print("===================================================")
+    print("   Dual Mock Server Starting...")
+    print("   1. Delfigo (Port 16107)")
+    print("   2. AhnLab V3 (Port 55920)")
+    print("===================================================")
+
+    # 두 개의 서버를 별도 스레드로 실행
+    t1 = threading.Thread(target=run_delfigo)
+    t2 = threading.Thread(target=run_v3)
+
+    t1.start()
+    t2.start()
+
+    # 메인 스레드 유지
+    t1.join()
+    t2.join()
